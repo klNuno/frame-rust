@@ -390,18 +390,23 @@ impl DesktopHost {
             ..HostFrameEvents::default()
         };
 
-        if !self.config.synthetic_host
-            && self.flags.explorer_restarted.swap(false, Ordering::AcqRel)
-        {
-            tracing::info!("Explorer restart detected (TaskbarCreated); re-embedding monitors");
+        let explorer_restarted = self.flags.explorer_restarted.swap(false, Ordering::AcqRel);
+        let window_lost = !self.windows.iter().all(WallpaperWindow::exists);
+        // `TaskbarCreated` can come before the new desktop is there, and never comes to a process
+        // with higher rights than Explorer: a lost window is tried again with every pause check.
+        if !self.config.synthetic_host && (explorer_restarted || (window_lost && check_pause_now)) {
             if let Ok(new_target) = probe_and_prepare_desktop() {
+                tracing::info!(
+                    explorer_restarted,
+                    "new Explorer desktop; re-embedding monitors"
+                );
                 out.topology_diff = self.move_to_desktop(new_target);
                 out.explorer_reattached = true;
                 self.sync_monitors_cache();
             }
         } else if !self.config.synthetic_host
             // While Explorer is away there is no desktop to put them in: this waits for it.
-            && self.windows.iter().all(WallpaperWindow::exists)
+            && !window_lost
             && self.flags.display_changed.swap(false, Ordering::AcqRel)
         {
             out.topology_diff = self.reconcile_monitors()?;

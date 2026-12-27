@@ -269,8 +269,13 @@ pub(crate) fn cmd_run_app(args: &[String]) -> Result<(), String> {
                 embedded.resize(win.monitor().bounds.width(), win.monitor().bounds.height());
             } else {
                 drop(embedded);
-                embedded =
-                    EmbeddedAppWallpaper::launch_into(win, &app_cfg).map_err(|e| e.to_string())?;
+                // Everything else starts along with Explorer: the application can be slow to show.
+                let relaunch_cfg = AppWallpaperConfig {
+                    window_discover_timeout: Duration::from_secs(30),
+                    ..app_cfg.clone()
+                };
+                embedded = EmbeddedAppWallpaper::launch_into(win, &relaunch_cfg)
+                    .map_err(|e| e.to_string())?;
             }
         }
 
